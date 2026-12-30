@@ -2,6 +2,7 @@ pub mod bridge;
 pub mod installer;
 pub mod llm;
 pub mod local_llm;
+pub mod router;
 pub mod settings;
 pub mod tools;
 

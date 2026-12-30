@@ -262,6 +262,9 @@ impl LocalLlmManager {
                         inner.status.clone()
                     };
                     emit_status(&app_clone, &snap);
+                    tokio::spawn(async {
+                        crate::llm::prewarm_local_prompt().await;
+                    });
                 }
                 Err(err) => {
                     let snap = {
