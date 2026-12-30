@@ -1,10 +1,10 @@
 # Terra Pilot
 
-Self-contained Windows chat assistant for live Terraria and tModLoader worlds. It bundles the compiled `TerraMcpBridge.tmod` and `llama-server.exe`, installs and enables the mod in one click, and downloads a small local Qwen2.5 3B model on first launch so you can chat offline with no Ollama or API key required.
+Self-contained Windows chat assistant for live Terraria and tModLoader worlds. It bundles the compiled `TerraMcpBridge.tmod` and `llama-server.exe`, installs and enables the mod in one click, and downloads a small local Qwen2.5 1.5B model on first launch so you can chat offline with no Ollama or API key required.
 
 ## Features
 
-- **Built-in local AI:** Bundles `llama.cpp` (`llama-server.exe`) and automatically downloads `Qwen2.5-3B-Instruct` (~1.96 GB) once on first open with a progress bar. Runs offline afterward on `127.0.0.1:11435`.
+- **Built-in local AI:** Bundles `llama.cpp` (`llama-server.exe`) and automatically downloads `Qwen2.5-1.5B-Instruct` (~1.04 GB) once on first open with a progress bar. Runs offline afterward on `127.0.0.1:11435`.
 - **One-click mod install:** Installs and enables the bundled `TerraMcpBridge.tmod` inside your tModLoader `Mods` folder.
 - **Find biomes and chests:** Locate vanilla and Calamity biomes (Shimmer, Sunken Sea, Abyss, Dungeon, Jungle Temple, and more) or search all chests for an item, with instant Teleport buttons.
 - **Live player helpers:** Check state/inventory, give or remove items, teleport to landmarks or coordinates, look up recipes, heal, adjust time/weather, or spawn NPCs.
@@ -16,7 +16,7 @@ Self-contained Windows chat assistant for live Terraria and tModLoader worlds. I
 
 1. Download and run the **Terra Pilot** Windows installer (`.exe`).
    - Windows SmartScreen may warn because the installer is unsigned. Click **More info** -> **Run anyway**.
-2. Open Terra Pilot. On first launch, the built-in AI banner automatically downloads `Qwen2.5-3B-Instruct` (~1.96 GB) and starts it in the background.
+2. Open Terra Pilot. On first launch, the built-in AI banner automatically downloads `Qwen2.5-1.5B-Instruct` (~1.04 GB) and starts it in the background.
 3. Click **Install Mod**.
 4. Launch **tModLoader**, reload mods if needed, and load a world. The top status pill will turn green and show your world name.
 5. Start chatting. To switch to Ollama or OpenRouter instead, open **Settings**.
