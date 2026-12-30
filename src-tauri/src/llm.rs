@@ -40,8 +40,11 @@ fn build_client(timeout_secs: u64) -> Result<Client, String> {
 
 fn friendly_llm_error(base_url: &str, err: reqwest::Error) -> String {
     if err.is_connect() {
+        if base_url.contains("127.0.0.1:11435") || base_url.contains("localhost:11435") {
+            return "Built-in local AI is not ready yet. Wait for the model download/startup bar to finish, or pick another provider in Settings.".to_string();
+        }
         if base_url.contains("127.0.0.1:11434") || base_url.contains("localhost:11434") {
-            return "Could not connect to Ollama at 127.0.0.1:11434. Start Ollama or switch to OpenRouter in Settings.".to_string();
+            return "Could not connect to Ollama at 127.0.0.1:11434. Start Ollama or switch to Built-in AI or OpenRouter in Settings.".to_string();
         }
         return format!("Could not connect to LLM endpoint at {base_url}. Check Base URL in Settings.");
     }

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import "./styles.css";
 
 interface BridgeStatus {
@@ -22,6 +23,24 @@ interface Settings {
   baseUrl: string;
   model: string;
   apiKey: string;
+  schemaVersion?: number;
+}
+
+interface LocalLlmStatus {
+  state:
+    | "not_downloaded"
+    | "downloaded"
+    | "downloading"
+    | "starting"
+    | "ready"
+    | "error"
+    | "missing_binary";
+  downloadedBytes: number;
+  totalBytes: number;
+  modelPath: string;
+  baseUrl: string;
+  modelId: string;
+  error?: string | null;
 }
 
 interface ToolCallLog {
@@ -75,6 +94,9 @@ interface UiMessage {
   confirmState?: "open" | "confirmed" | "cancelled";
 }
 
+const BUILTIN_URL = "http://127.0.0.1:11435/v1";
+const BUILTIN_MODEL = "qwen2.5-3b-instruct";
+
 const QUICK_CHIPS = [
   "Find Shimmer",
   "Where is Sunken Sea?",
@@ -85,10 +107,12 @@ const QUICK_CHIPS = [
 let bridgeStatus: BridgeStatus = { connected: false };
 let modStatus: ModInstallStatus | null = null;
 let settings: Settings = {
-  baseUrl: "http://127.0.0.1:11434/v1",
-  model: "qwen2.5:3b",
+  baseUrl: BUILTIN_URL,
+  model: BUILTIN_MODEL,
   apiKey: "",
+  schemaVersion: 2,
 };
+let localLlmStatus: LocalLlmStatus | null = null;
 let messages: UiMessage[] = [];
 let sending = false;
 let settingsOpen = false;
@@ -100,6 +124,11 @@ let toastError = false;
 
 const root = document.getElementById("app") as HTMLDivElement;
 
+function isBuiltinUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return lower.includes("127.0.0.1:11435") || lower.includes("localhost:11435");
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -109,6 +138,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+function formatMb(bytes: number): number {
+  return Math.round(bytes / (1024 * 1024));
 }
 
 function showToast(text: string, isError = false) {
@@ -145,6 +178,114 @@ function formatOverlapMeta(o: OverlapSummary): string {
   return text || "Man-made tiles detected in this region.";
 }
 
+function updateBridgeUi() {
+  const pill = document.getElementById("bridge-status-pill");
+  const label = document.getElementById("bridge-status-label");
+  const undoBtn = document.getElementById("undo-btn") as HTMLButtonElement | null;
+  if (pill) {
+    pill.className = bridgeStatus.connected ? "status-pill connected" : "status-pill";
+    pill.title = bridgeStatus.error || (bridgeStatus.url ?? "Waiting for tModLoader");
+  }
+  if (label) {
+    label.textContent = bridgeStatus.connected
+      ? bridgeStatus.worldName || "Connected"
+      : "Bridge offline";
+  }
+  if (undoBtn) {
+    undoBtn.disabled = !bridgeStatus.connected;
+  }
+}
+
+function buildLocalLlmBannerContent(container: HTMLElement) {
+  container.innerHTML = "";
+  if (!isBuiltinUrl(settings.baseUrl) || !localLlmStatus || localLlmStatus.state === "ready") {
+    container.style.display = "none";
+    container.className = "llm-banner";
+    return;
+  }
+
+  container.style.display = "flex";
+  const st = localLlmStatus;
+  const isError = st.state === "error" || st.state === "missing_binary";
+  container.className = isError ? "llm-banner error" : "llm-banner";
+
+  const row = el("div", "llm-banner-row");
+  const actions = el("div", "llm-banner-actions");
+
+  if (st.state === "not_downloaded") {
+    row.appendChild(
+      el(
+        "div",
+        "llm-banner-text",
+        "Built-in AI model (Qwen2.5 3B, 1.96 GB) is not downloaded yet."
+      )
+    );
+    const dlBtn = el("button", "primary", "Download & Start");
+    dlBtn.addEventListener("click", handleEnsureLocalLlm);
+    actions.appendChild(dlBtn);
+    row.appendChild(actions);
+    container.appendChild(row);
+    return;
+  }
+
+  if (st.state === "downloaded") {
+    row.appendChild(el("div", "llm-banner-text", "Built-in AI model is ready on disk."));
+    const startBtn = el("button", "primary", "Start AI");
+    startBtn.addEventListener("click", handleEnsureLocalLlm);
+    actions.appendChild(startBtn);
+    row.appendChild(actions);
+    container.appendChild(row);
+    return;
+  }
+
+  if (st.state === "downloading") {
+    const total = Math.max(st.totalBytes, 1);
+    const pct = Math.min(100, Math.round((st.downloadedBytes / total) * 100));
+    const dlMb = formatMb(st.downloadedBytes);
+    const totalMb = formatMb(st.totalBytes);
+    row.appendChild(
+      el("div", "llm-banner-text", `Downloading Qwen2.5 3B... ${pct}% (${dlMb} / ${totalMb} MB)`)
+    );
+    const cancelBtn = el("button", undefined, "Cancel");
+    cancelBtn.addEventListener("click", handleCancelDownload);
+    actions.appendChild(cancelBtn);
+    row.appendChild(actions);
+    container.appendChild(row);
+
+    const track = el("div", "progress-track");
+    const fill = el("div", "progress-fill");
+    fill.style.width = `${pct}%`;
+    track.appendChild(fill);
+    container.appendChild(track);
+    return;
+  }
+
+  if (st.state === "starting") {
+    row.appendChild(el("div", "llm-banner-text", "Starting built-in AI..."));
+    row.appendChild(actions);
+    container.appendChild(row);
+    return;
+  }
+
+  const msg = st.error || "Built-in AI failed to start.";
+  row.appendChild(el("div", "llm-banner-text", msg));
+  const retryBtn = el("button", "warn", "Retry");
+  retryBtn.addEventListener("click", handleEnsureLocalLlm);
+  const settingsBtn = el("button", undefined, "Settings");
+  settingsBtn.addEventListener("click", openSettings);
+  actions.appendChild(retryBtn);
+  actions.appendChild(settingsBtn);
+  row.appendChild(actions);
+  container.appendChild(row);
+}
+
+function updateLocalLlmBanner() {
+  const slot = document.getElementById("local-llm-banner");
+  if (slot) {
+    buildLocalLlmBannerContent(slot);
+  }
+}
+
 function render() {
   const scrollEl = root.querySelector(".chat-area") as HTMLDivElement | null;
   const prevInput = root.querySelector(".composer textarea") as HTMLTextAreaElement | null;
@@ -162,12 +303,16 @@ function render() {
   brandGroup.appendChild(el("div", "brand", "Terra Pilot"));
 
   const statusPill = el("div", bridgeStatus.connected ? "status-pill connected" : "status-pill");
+  statusPill.id = "bridge-status-pill";
   statusPill.title = bridgeStatus.error || (bridgeStatus.url ?? "Waiting for tModLoader");
   statusPill.appendChild(el("span", "dot"));
-  const statusLabel = bridgeStatus.connected
-    ? bridgeStatus.worldName || "Connected"
-    : "Bridge offline";
-  statusPill.appendChild(el("span", undefined, statusLabel));
+  const statusLabel = el(
+    "span",
+    undefined,
+    bridgeStatus.connected ? bridgeStatus.worldName || "Connected" : "Bridge offline"
+  );
+  statusLabel.id = "bridge-status-label";
+  statusPill.appendChild(statusLabel);
   brandGroup.appendChild(statusPill);
   topbar.appendChild(brandGroup);
 
@@ -188,6 +333,7 @@ function render() {
   actions.appendChild(installBtn);
 
   const undoBtn = el("button", undefined, "Undo");
+  undoBtn.id = "undo-btn";
   undoBtn.disabled = !bridgeStatus.connected;
   undoBtn.title = "Undo the last build";
   undoBtn.addEventListener("click", handleQuickUndo);
@@ -199,6 +345,12 @@ function render() {
 
   topbar.appendChild(actions);
   app.appendChild(topbar);
+
+  // Built-in local LLM banner slot
+  const bannerSlot = el("div", "llm-banner");
+  bannerSlot.id = "local-llm-banner";
+  buildLocalLlmBannerContent(bannerSlot);
+  app.appendChild(bannerSlot);
 
   // Chat area
   const chat = el("main", "chat-area");
@@ -330,12 +482,24 @@ function render() {
   renderToast();
 }
 
+function closeSettings() {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  window.removeEventListener("keydown", onModalKeyDown);
+  render();
+}
+
+function onModalKeyDown(e: KeyboardEvent) {
+  if (e.key === "Escape") {
+    closeSettings();
+  }
+}
+
 function renderSettingsModal() {
   const backdrop = el("div", "backdrop");
   backdrop.addEventListener("click", (e) => {
     if (e.target === backdrop) {
-      settingsOpen = false;
-      render();
+      closeSettings();
     }
   });
 
@@ -343,16 +507,16 @@ function renderSettingsModal() {
   const header = el("div", "modal-header");
   header.appendChild(el("h2", undefined, "LLM Settings"));
   const closeBtn = el("button", undefined, "Close");
-  closeBtn.addEventListener("click", () => {
-    settingsOpen = false;
-    render();
-  });
+  closeBtn.type = "button";
+  closeBtn.addEventListener("click", closeSettings);
   header.appendChild(closeBtn);
   modal.appendChild(header);
 
   const presets = el("div", "presets");
-  const ollamaBtn = el("button", undefined, "Ollama Local");
+  const builtinBtn = el("button", undefined, "Built-in AI");
+  const ollamaBtn = el("button", undefined, "Ollama");
   const openRouterBtn = el("button", undefined, "OpenRouter Free");
+  presets.appendChild(builtinBtn);
   presets.appendChild(ollamaBtn);
   presets.appendChild(openRouterBtn);
   modal.appendChild(presets);
@@ -362,7 +526,7 @@ function renderSettingsModal() {
   const urlInput = el("input");
   urlInput.type = "text";
   urlInput.value = settings.baseUrl;
-  urlInput.placeholder = "http://127.0.0.1:11434/v1";
+  urlInput.placeholder = BUILTIN_URL;
   urlField.appendChild(urlInput);
   modal.appendChild(urlField);
 
@@ -371,12 +535,12 @@ function renderSettingsModal() {
   const modelInput = el("input");
   modelInput.type = "text";
   modelInput.value = settings.model;
-  modelInput.placeholder = "qwen2.5:3b";
+  modelInput.placeholder = BUILTIN_MODEL;
   modelField.appendChild(modelInput);
   modal.appendChild(modelField);
 
   const keyField = el("div", "field");
-  keyField.appendChild(el("label", undefined, "API Key (optional for Ollama)"));
+  keyField.appendChild(el("label", undefined, "API Key (optional for local)"));
   const keyInput = el("input");
   keyInput.type = "password";
   keyInput.value = settings.apiKey;
@@ -391,11 +555,19 @@ function renderSettingsModal() {
   );
   modal.appendChild(statusLine);
 
+  builtinBtn.addEventListener("click", () => {
+    urlInput.value = BUILTIN_URL;
+    modelInput.value = BUILTIN_MODEL;
+    keyInput.value = "";
+    statusLine.className = "modal-status";
+    statusLine.textContent = "Preset loaded: bundled llama.cpp + Qwen2.5 3B (no API key needed).";
+  });
+
   ollamaBtn.addEventListener("click", () => {
     urlInput.value = "http://127.0.0.1:11434/v1";
     modelInput.value = "qwen2.5:3b";
     statusLine.className = "modal-status";
-    statusLine.textContent = "Preset loaded: local Ollama (no API key needed).";
+    statusLine.textContent = "Preset loaded: local Ollama (requires Ollama running).";
   });
 
   openRouterBtn.addEventListener("click", () => {
@@ -407,6 +579,7 @@ function renderSettingsModal() {
 
   const footer = el("div", "modal-footer");
   const testBtn = el("button", undefined, "Test Connection");
+  testBtn.type = "button";
   testBtn.addEventListener("click", async () => {
     testBtn.disabled = true;
     statusLine.className = "modal-status";
@@ -434,6 +607,7 @@ function renderSettingsModal() {
 
   const rightBtns = el("div", "modal-footer-right");
   const saveBtn = el("button", "primary", "Save");
+  saveBtn.type = "button";
   saveBtn.addEventListener("click", async () => {
     try {
       const next: Settings = {
@@ -442,9 +616,13 @@ function renderSettingsModal() {
         apiKey: keyInput.value.trim(),
       };
       settings = await invoke<Settings>("save_settings", { newSettings: next });
-      settingsOpen = false;
+      closeSettings();
       showToast("Settings saved");
-      render();
+      if (isBuiltinUrl(settings.baseUrl)) {
+        await handleEnsureLocalLlm();
+      } else {
+        updateLocalLlmBanner();
+      }
     } catch (err) {
       statusLine.className = "modal-status err";
       statusLine.textContent = String(err);
@@ -456,7 +634,7 @@ function renderSettingsModal() {
   footer.appendChild(rightBtns);
   modal.appendChild(footer);
   backdrop.appendChild(modal);
-  document.body.appendChild(backdrop);
+  root.appendChild(backdrop);
 }
 
 async function openSettings() {
@@ -468,6 +646,8 @@ async function openSettings() {
     // Keep current defaults
   }
   settingsOpen = true;
+  window.removeEventListener("keydown", onModalKeyDown);
+  window.addEventListener("keydown", onModalKeyDown);
   render();
 }
 
@@ -477,7 +657,7 @@ async function refreshBridge() {
   } catch (err) {
     bridgeStatus = { connected: false, error: String(err) };
   }
-  render();
+  updateBridgeUi();
 }
 
 async function refreshModStatus() {
@@ -487,6 +667,29 @@ async function refreshModStatus() {
     modStatus = null;
   }
   render();
+}
+
+async function handleEnsureLocalLlm() {
+  try {
+    localLlmStatus = await invoke<LocalLlmStatus>("ensure_local_llm");
+    updateLocalLlmBanner();
+  } catch (err) {
+    showToast(String(err), true);
+    try {
+      localLlmStatus = await invoke<LocalLlmStatus>("get_local_llm_status");
+      updateLocalLlmBanner();
+    } catch {
+      // Ignore secondary refresh error
+    }
+  }
+}
+
+async function handleCancelDownload() {
+  try {
+    await invoke("cancel_local_llm_download");
+  } catch (err) {
+    showToast(String(err), true);
+  }
 }
 
 async function handleInstallMod() {
@@ -571,8 +774,31 @@ async function sendPrompt(text: string) {
 
 async function init() {
   render();
-  await Promise.all([refreshModStatus(), refreshBridge(), invoke<Settings>("get_settings").then((s) => (settings = s)).catch(() => undefined)]);
-  render();
+
+  await listen<LocalLlmStatus>("local-llm-status", (event) => {
+    localLlmStatus = event.payload;
+    updateLocalLlmBanner();
+  }).catch(() => undefined);
+
+  const [loadedSettings] = await Promise.all([
+    invoke<Settings>("get_settings").catch(() => settings),
+    refreshModStatus(),
+    refreshBridge(),
+  ]);
+  settings = loadedSettings;
+
+  if (isBuiltinUrl(settings.baseUrl)) {
+    try {
+      localLlmStatus = await invoke<LocalLlmStatus>("get_local_llm_status");
+      updateLocalLlmBanner();
+      if (localLlmStatus.state !== "ready" && localLlmStatus.state !== "missing_binary") {
+        await handleEnsureLocalLlm();
+      }
+    } catch {
+      // Non-fatal during initial UI boot
+    }
+  }
+
   window.setInterval(refreshBridge, 4000);
 }
 

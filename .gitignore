@@ -3,3 +3,5 @@ dist/
 src-tauri/target/
 .DS_Store
 Thumbs.db
+src-tauri/resources/llama/*.exe
+src-tauri/resources/llama/*.dll

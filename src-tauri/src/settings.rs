@@ -1,6 +1,9 @@
+use crate::local_llm::{LOCAL_LLM_BASE_URL, LOCAL_MODEL_ID};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -8,14 +11,17 @@ pub struct Settings {
     pub base_url: String,
     pub model: String,
     pub api_key: String,
+    #[serde(default)]
+    pub schema_version: u32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            base_url: "http://127.0.0.1:11434/v1".to_string(),
-            model: "qwen2.5:3b".to_string(),
+            base_url: LOCAL_LLM_BASE_URL.to_string(),
+            model: LOCAL_MODEL_ID.to_string(),
             api_key: String::new(),
+            schema_version: SETTINGS_SCHEMA_VERSION,
         }
     }
 }
@@ -26,20 +32,37 @@ pub fn settings_path() -> Result<PathBuf, String> {
     Ok(local.join("terra-pilot").join("settings.json"))
 }
 
+pub fn migrate_settings(s: Settings) -> (Settings, bool) {
+    if s.schema_version < SETTINGS_SCHEMA_VERSION
+        && s.base_url.trim_end_matches('/') == "http://127.0.0.1:11434/v1"
+        && s.model.trim() == "qwen2.5:3b"
+        && s.api_key.trim().is_empty()
+    {
+        return (Settings::default(), true);
+    }
+    (s, false)
+}
+
 pub fn load_settings() -> Settings {
     let Ok(path) = settings_path() else {
         return Settings::default();
     };
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = fs::read_to_string(&path) else {
         return Settings::default();
     };
-    serde_json::from_str(&text).unwrap_or_default()
+    let parsed: Settings = serde_json::from_str(&text).unwrap_or_default();
+    let (migrated, changed) = migrate_settings(parsed);
+    if changed {
+        let _ = save_settings(migrated.clone());
+    }
+    migrated
 }
 
 pub fn save_settings(mut settings: Settings) -> Result<Settings, String> {
     settings.base_url = settings.base_url.trim().trim_end_matches('/').to_string();
     settings.model = settings.model.trim().to_string();
     settings.api_key = settings.api_key.trim().to_string();
+    settings.schema_version = SETTINGS_SCHEMA_VERSION;
 
     if settings.base_url.is_empty() {
         return Err("Base URL cannot be empty.".to_string());
@@ -57,4 +80,39 @@ pub fn save_settings(mut settings: Settings) -> Result<Settings, String> {
         .map_err(|e| format!("Failed to serialize settings: {e}"))?;
     fs::write(&path, json).map_err(|e| format!("Failed to write settings: {e}"))?;
     Ok(settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_v1_default_ollama_to_builtin_local() {
+        let old = Settings {
+            base_url: "http://127.0.0.1:11434/v1".to_string(),
+            model: "qwen2.5:3b".to_string(),
+            api_key: String::new(),
+            schema_version: 0,
+        };
+        let (next, changed) = migrate_settings(old);
+        assert!(changed);
+        assert_eq!(next.base_url, LOCAL_LLM_BASE_URL);
+        assert_eq!(next.model, LOCAL_MODEL_ID);
+        assert_eq!(next.schema_version, SETTINGS_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn preserves_custom_openrouter_settings() {
+        let custom = Settings {
+            base_url: "https://openrouter.ai/api/v1".to_string(),
+            model: "openrouter/free".to_string(),
+            api_key: "sk-test-key".to_string(),
+            schema_version: 0,
+        };
+        let (next, changed) = migrate_settings(custom);
+        assert!(!changed);
+        assert_eq!(next.base_url, "https://openrouter.ai/api/v1");
+        assert_eq!(next.model, "openrouter/free");
+        assert_eq!(next.api_key, "sk-test-key");
+    }
 }
