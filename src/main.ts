@@ -95,7 +95,7 @@ interface UiMessage {
 }
 
 const BUILTIN_URL = "http://127.0.0.1:11435/v1";
-const BUILTIN_MODEL = "qwen2.5-3b-instruct";
+const BUILTIN_MODEL = "qwen2.5-1.5b-instruct";
 
 const QUICK_CHIPS = [
   "Find Shimmer",
@@ -110,7 +110,7 @@ let settings: Settings = {
   baseUrl: BUILTIN_URL,
   model: BUILTIN_MODEL,
   apiKey: "",
-  schemaVersion: 2,
+  schemaVersion: 3,
 };
 let localLlmStatus: LocalLlmStatus | null = null;
 let messages: UiMessage[] = [];
@@ -217,7 +217,7 @@ function buildLocalLlmBannerContent(container: HTMLElement) {
       el(
         "div",
         "llm-banner-text",
-        "Built-in AI model (Qwen2.5 3B, 1.96 GB) is not downloaded yet."
+        "Built-in AI model (Qwen2.5 1.5B, 1.04 GB) is not downloaded yet."
       )
     );
     const dlBtn = el("button", "primary", "Download & Start");
@@ -244,7 +244,7 @@ function buildLocalLlmBannerContent(container: HTMLElement) {
     const dlMb = formatMb(st.downloadedBytes);
     const totalMb = formatMb(st.totalBytes);
     row.appendChild(
-      el("div", "llm-banner-text", `Downloading Qwen2.5 3B... ${pct}% (${dlMb} / ${totalMb} MB)`)
+      el("div", "llm-banner-text", `Downloading Qwen2.5 1.5B... ${pct}% (${dlMb} / ${totalMb} MB)`)
     );
     const cancelBtn = el("button", undefined, "Cancel");
     cancelBtn.addEventListener("click", handleCancelDownload);
@@ -560,7 +560,7 @@ function renderSettingsModal() {
     modelInput.value = BUILTIN_MODEL;
     keyInput.value = "";
     statusLine.className = "modal-status";
-    statusLine.textContent = "Preset loaded: bundled llama.cpp + Qwen2.5 3B (no API key needed).";
+    statusLine.textContent = "Preset loaded: bundled llama.cpp + Qwen2.5 1.5B (no API key needed).";
   });
 
   ollamaBtn.addEventListener("click", () => {

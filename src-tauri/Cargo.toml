@@ -1,6 +1,6 @@
 [package]
 name = "terra-pilot"
-version = "0.2.0"
+version = "0.2.1"
 description = "Desktop chat assistant for live Terraria and tModLoader worlds"
 edition = "2021"
 

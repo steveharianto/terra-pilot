@@ -12,11 +12,12 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const LOCAL_LLM_PORT: u16 = 11435;
 pub const LOCAL_LLM_BASE_URL: &str = "http://127.0.0.1:11435/v1";
 pub const LOCAL_LLM_HEALTH_URL: &str = "http://127.0.0.1:11435/health";
-pub const LOCAL_MODEL_ID: &str = "qwen2.5-3b-instruct";
-pub const LOCAL_MODEL_FILENAME: &str = "qwen2.5-3b-instruct-q4_k_m.gguf";
+pub const LOCAL_LLM_PROPS_URL: &str = "http://127.0.0.1:11435/props";
+pub const LOCAL_MODEL_ID: &str = "qwen2.5-1.5b-instruct";
+pub const LOCAL_MODEL_FILENAME: &str = "qwen2.5-1.5b-instruct-q4_k_m.gguf";
 pub const LOCAL_MODEL_URL: &str =
-    "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf";
-pub const LOCAL_MODEL_EXPECTED_BYTES: u64 = 2_104_932_768;
+    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf";
+pub const LOCAL_MODEL_EXPECTED_BYTES: u64 = 1_117_320_736;
 const MIN_VALID_MODEL_BYTES: u64 = 100 * 1024 * 1024;
 const STATUS_EVENT: &str = "local-llm-status";
 
@@ -471,6 +472,25 @@ async fn check_health(client: &Client) -> bool {
     }
 }
 
+async fn check_running_model_matches(client: &Client) -> bool {
+    if !check_health(client).await {
+        return false;
+    }
+    let Ok(resp) = client.get(LOCAL_LLM_PROPS_URL).send().await else {
+        return false;
+    };
+    if !resp.status().is_success() {
+        return false;
+    }
+    let Ok(json) = resp.json::<serde_json::Value>().await else {
+        return false;
+    };
+    json.get("model_alias")
+        .and_then(|v| v.as_str())
+        .map(|alias| alias == LOCAL_MODEL_ID)
+        .unwrap_or(false)
+}
+
 async fn start_server_inner(
     inner_arc: &Arc<Mutex<ManagerInner>>,
     server_exe: &std::path::Path,
@@ -482,7 +502,7 @@ async fn start_server_inner(
         .build()
         .map_err(|e| format!("Failed to create health client: {e}"))?;
 
-    if check_health(&health_client).await {
+    if check_running_model_matches(&health_client).await {
         return Ok(());
     }
 
@@ -502,7 +522,15 @@ async fn start_server_inner(
         .arg("--port")
         .arg(LOCAL_LLM_PORT.to_string())
         .arg("--ctx-size")
-        .arg("8192")
+        .arg("4096")
+        .arg("--parallel")
+        .arg("1")
+        .arg("--flash-attn")
+        .arg("on")
+        .arg("--cache-type-k")
+        .arg("q8_0")
+        .arg("--cache-type-v")
+        .arg("q8_0")
         .arg("--jinja")
         .arg("--no-webui")
         .arg("--threads")
@@ -570,6 +598,8 @@ mod tests {
     #[test]
     fn constants_match_local_builtin_contract() {
         assert_eq!(LOCAL_LLM_BASE_URL, "http://127.0.0.1:11435/v1");
+        assert_eq!(LOCAL_MODEL_ID, "qwen2.5-1.5b-instruct");
+        assert!(LOCAL_MODEL_FILENAME.contains("1.5b"));
         assert!(LOCAL_MODEL_FILENAME.ends_with(".gguf"));
         assert!(LOCAL_MODEL_EXPECTED_BYTES > MIN_VALID_MODEL_BYTES);
     }

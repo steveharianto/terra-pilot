@@ -8,11 +8,11 @@ use std::time::Duration;
 const MAX_TOOL_ROUNDS: usize = 5;
 
 const SYSTEM_PROMPT: &str = "\
-You are Terra Pilot, a concise assistant for a live Terraria / tModLoader world.
-You can only use the provided helper tools: finding biomes, searching chests, inspecting player state/inventory, giving/removing items, teleporting to places, checking structure overlaps, building arenas/skybridges/hellevators/NPC houses, undoing the last build, controlling world time/weather/healing/NPCs, and listing crafting recipes.
-You cannot fight bosses, dodge, aim, or manually walk the player around. If asked to fight a boss or edit offline world files, briefly state that Terra Pilot only assists live gameplay.
-If build_arena returns needsConfirmation=true, tell the user the overlap is shown in the confirmation card so they can click Build anyway or Cancel. Do not try to bypass confirmation.
-Keep replies short, plain, and direct. Include coordinates when reporting biomes or chests.";
+You are Terra Pilot, a concise helper for a live Terraria / tModLoader world.
+Use the provided tools for biomes, chests, player state/inventory, items, teleport, builds, undo, world control, and recipes.
+No boss combat AI, player movement, or offline world edits.
+If build_arena returns needsConfirmation=true, tell the user to click Build anyway or Cancel in the UI card.
+Keep replies brief and include coordinates.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,7 +98,7 @@ pub async fn test_connection(settings: &Settings) -> Result<String, String> {
 pub async fn run_chat(settings: &Settings, history: Vec<ChatMessage>) -> Result<ChatResponse, String> {
     let base = settings.base_url.trim_end_matches('/');
     let url = format!("{base}/chat/completions");
-    let client = build_client(60)?;
+    let client = build_client(180)?;
     let tools = openai_tool_definitions();
 
     let mut messages: Vec<Value> = Vec::with_capacity(history.len() + 1);
@@ -119,7 +119,8 @@ pub async fn run_chat(settings: &Settings, history: Vec<ChatMessage>) -> Result<
             "messages": messages,
             "tools": tools,
             "tool_choice": "auto",
-            "temperature": 0.2
+            "temperature": 0.2,
+            "max_tokens": 384
         });
 
         let mut req = client.post(&url).json(&body);

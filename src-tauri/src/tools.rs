@@ -59,12 +59,10 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "find_biome",
-                "description": "Locate a biome or landmark in the live Terraria/tModLoader world (supports vanilla and Calamity biomes like shimmer, sunken sea, abyss, sulphurous sea, brimstone crag, astral, dungeon, jungle temple, underworld, crimson, corruption, hallow, desert, ice, mushroom, granite, marble).",
+                "description": "Find a vanilla or Calamity biome/landmark (e.g. shimmer, sunken sea, abyss, dungeon, temple, underworld).",
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        "name": { "type": "string", "description": "Biome or landmark name to search for." }
-                    },
+                    "properties": { "name": { "type": "string" } },
                     "required": ["name"]
                 }
             }
@@ -73,12 +71,12 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "search_chests",
-                "description": "Search all world chests for an item name substring and return matching chest coordinates and distances.",
+                "description": "Search world chests by item substring.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string", "description": "Item name or partial name to search for." },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "Max chests to return." }
+                        "query": { "type": "string" },
+                        "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
                     },
                     "required": ["query"]
                 }
@@ -88,7 +86,7 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "player_state",
-                "description": "Get the player's current position, HP, mana, biome, buffs, and active world info.",
+                "description": "Get player pos, HP, mana, biome, buffs, world info.",
                 "parameters": { "type": "object", "properties": {} }
             }
         },
@@ -96,12 +94,10 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "player_inventory",
-                "description": "Inspect the player's inventory and optionally piggy bank/safe/vault.",
+                "description": "Get player inventory (optional personal banks).",
                 "parameters": {
                     "type": "object",
-                    "properties": {
-                        "includeBanks": { "type": "boolean", "description": "Include piggy bank, safe, defender's forge, and void vault." }
-                    }
+                    "properties": { "includeBanks": { "type": "boolean" } }
                 }
             }
         },
@@ -109,12 +105,12 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "give_item",
-                "description": "Give an item directly to the player in the live world.",
+                "description": "Give item by name or ID.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "item": { "type": "string", "description": "Exact or partial item name, or item ID." },
-                        "stack": { "type": "integer", "minimum": 1, "maximum": 9999, "description": "Stack size (default 1)." }
+                        "item": { "type": "string" },
+                        "stack": { "type": "integer", "minimum": 1, "maximum": 9999 }
                     },
                     "required": ["item"]
                 }
@@ -124,14 +120,14 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "remove_item",
-                "description": "Remove an item from the player's inventory.",
+                "description": "Remove item from inventory.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "item": { "type": "string", "description": "Item name or ID to remove." },
-                        "slot": { "type": "integer", "description": "Optional specific inventory slot." },
-                        "count": { "type": "integer", "description": "Amount to remove (0 = all matching)." },
-                        "includeBanks": { "type": "boolean", "description": "Also search personal banks." }
+                        "item": { "type": "string" },
+                        "slot": { "type": "integer" },
+                        "count": { "type": "integer" },
+                        "includeBanks": { "type": "boolean" }
                     },
                     "required": ["item"]
                 }
@@ -141,18 +137,14 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "teleport",
-                "description": "Teleport the player to a named destination or exact tile coordinates.",
+                "description": "Teleport to destination or tile x,y.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "destination": {
-                            "type": "string",
-                            "enum": ["spawn", "dungeon", "underworld", "left_ocean", "right_ocean"],
-                            "description": "Named destination."
-                        },
-                        "x": { "type": "integer", "description": "Target tile X coordinate." },
-                        "y": { "type": "integer", "description": "Target tile Y coordinate." },
-                        "relativeToPlayer": { "type": "boolean", "description": "Treat x/y as offsets from the player." }
+                        "destination": { "type": "string", "enum": ["spawn", "dungeon", "underworld", "left_ocean", "right_ocean"] },
+                        "x": { "type": "integer" },
+                        "y": { "type": "integer" },
+                        "relativeToPlayer": { "type": "boolean" }
                     }
                 }
             }
@@ -161,7 +153,7 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "check_overlap",
-                "description": "Check if a rectangular arena area overlaps man-made structures (chests, house walls, furniture, building blocks, town NPCs).",
+                "description": "Check if a box overlaps man-made tiles/chests/NPCs.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -178,14 +170,14 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "build_arena",
-                "description": "Build a boss arena. Always checks for overlapping man-made structures first. If an overlap exists, the app shows a confirmation prompt to the user before building.",
+                "description": "Build boss arena (checks overlap; pauses for user confirmation if overlapping).",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "x": { "type": "integer", "description": "Center X coordinate (omit to use player X)." },
-                        "y": { "type": "integer", "description": "Center Y coordinate (omit to use player Y)." },
-                        "width": { "type": "integer", "minimum": 20, "maximum": 400, "description": "Arena width in tiles (default 140)." },
-                        "height": { "type": "integer", "minimum": 16, "maximum": 200, "description": "Arena height in tiles (default 70)." },
+                        "x": { "type": "integer" },
+                        "y": { "type": "integer" },
+                        "width": { "type": "integer", "minimum": 20, "maximum": 400 },
+                        "height": { "type": "integer", "minimum": 16, "maximum": 200 },
                         "relativeToPlayer": { "type": "boolean" },
                         "platformSpacing": { "type": "integer", "minimum": 4, "maximum": 40 },
                         "platformStyle": { "type": "string" },
@@ -202,30 +194,27 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "build_structure",
-                "description": "Build a utility structure: skybridge, hellevator, or npc_houses.",
+                "description": "Build skybridge, hellevator, or npc_houses.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "kind": {
-                            "type": "string",
-                            "enum": ["skybridge", "hellevator", "npc_houses"]
-                        },
+                        "kind": { "type": "string", "enum": ["skybridge", "hellevator", "npc_houses"] },
                         "x": { "type": "integer" },
                         "y": { "type": "integer" },
                         "relativeToPlayer": { "type": "boolean" },
-                        "length": { "type": "integer", "description": "Skybridge length (20..1200)." },
-                        "direction": { "type": "string", "enum": ["center", "left", "right"], "description": "Skybridge direction." },
-                        "material": { "type": "string", "description": "Skybridge tile material." },
-                        "clearHeadroom": { "type": "integer", "description": "Skybridge headroom (0..40)." },
-                        "startY": { "type": "integer", "description": "Hellevator start Y." },
-                        "endY": { "type": "integer", "description": "Hellevator end Y." },
-                        "shaftWidth": { "type": "integer", "description": "Hellevator width (2..10)." },
-                        "liningTile": { "type": "string", "description": "Hellevator lining tile." },
+                        "length": { "type": "integer" },
+                        "direction": { "type": "string", "enum": ["center", "left", "right"] },
+                        "material": { "type": "string" },
+                        "clearHeadroom": { "type": "integer" },
+                        "startY": { "type": "integer" },
+                        "endY": { "type": "integer" },
+                        "shaftWidth": { "type": "integer" },
+                        "liningTile": { "type": "string" },
                         "addTorches": { "type": "boolean" },
                         "addRope": { "type": "boolean" },
-                        "count": { "type": "integer", "description": "NPC house count (1..20)." },
-                        "wallTile": { "type": "string", "description": "NPC house block material." },
-                        "bgWall": { "type": "string", "description": "NPC house background wall." },
+                        "count": { "type": "integer" },
+                        "wallTile": { "type": "string" },
+                        "bgWall": { "type": "string" },
                         "addBuffs": { "type": "boolean" },
                         "protectChests": { "type": "boolean" }
                     },
@@ -237,7 +226,7 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "undo_build",
-                "description": "Undo the most recent structure build made through the bridge.",
+                "description": "Undo the last build.",
                 "parameters": { "type": "object", "properties": {} }
             }
         },
@@ -245,11 +234,11 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "world_control",
-                "description": "Adjust time, weather, events, heal the player, clear enemies, or spawn an NPC.",
+                "description": "Set time/weather/events, heal, clear enemies, or spawn NPC.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "timeOfDay": { "type": "string", "description": "e.g. dawn, noon, dusk, midnight." },
+                        "timeOfDay": { "type": "string" },
                         "dayTime": { "type": "boolean" },
                         "rain": { "type": "boolean" },
                         "bloodMoon": { "type": "boolean" },
@@ -266,7 +255,7 @@ pub fn openai_tool_definitions() -> Value {
             "type": "function",
             "function": {
                 "name": "list_recipes",
-                "description": "Look up crafting recipes matching a query.",
+                "description": "Search crafting recipes.",
                 "parameters": {
                     "type": "object",
                     "properties": {
