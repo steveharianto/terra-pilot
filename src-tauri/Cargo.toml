@@ -1,0 +1,20 @@
+[package]
+name = "terra-pilot"
+version = "0.1.0"
+description = "Desktop chat assistant for live Terraria and tModLoader worlds"
+edition = "2021"
+
+[lib]
+name = "terra_pilot_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
